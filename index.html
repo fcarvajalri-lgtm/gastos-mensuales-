@@ -1,0 +1,1545 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Control de Gastos</title>
+  <link rel="manifest" href="manifest.json" />
+  <!-- SheetJS para generar archivos .xlsx reales directamente desde el navegador -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --green: #10b981;
+      --green-bg: rgba(16, 185, 129, 0.14);
+      --red: #f43f5e;
+      --red-bg: rgba(244, 63, 94, 0.14);
+      --blue: #38bdf8;
+      --blue-bg: rgba(56, 189, 248, 0.14);
+      --amber: #f59e0b;
+      --amber-bg: rgba(245, 158, 11, 0.14);
+      --purple: #a78bfa;
+      --purple-bg: rgba(167, 139, 250, 0.14);
+      --primary: #3b82f6;
+      --primary-active: #2563eb;
+      --radius: 16px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body {
+      background-color: var(--bg);
+      color: var(--text);
+      min-height: 100dvh;
+      display: flex;
+      justify-content: center;
+    }
+
+    .app {
+      width: 100%;
+      max-width: 480px;
+      padding: 16px 16px 96px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-top: 4px;
+    }
+
+    .title-group h1 {
+      font-size: 1.25rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .title-group p {
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    select.month-select {
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 8px 12px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      outline: none;
+    }
+
+    .balance-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+    }
+
+    .card.full {
+      grid-column: span 2;
+      background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+      border-color: #3b82f655;
+    }
+
+    .card-label {
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      margin-bottom: 6px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .card-value {
+      font-size: 1.55rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+
+    .card.full .card-value {
+      font-size: 2rem;
+    }
+
+    .sub-row {
+      display: flex;
+      justify-content: space-between;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    .sub-row span strong {
+      color: var(--text);
+    }
+
+    .quick-actions {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+    }
+
+    .action-btn {
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      padding: 14px 12px;
+      border-radius: 14px;
+      font-size: 0.92rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      cursor: pointer;
+      transition: transform 0.1s ease, background 0.15s ease;
+    }
+
+    .action-btn:active {
+      transform: scale(0.97);
+    }
+
+    .btn-gasto { border-color: rgba(244, 63, 94, 0.4); background: var(--red-bg); color: #fda4af; }
+    .btn-ingreso { border-color: rgba(16, 185, 129, 0.4); background: var(--green-bg); color: #6ee7b7; }
+    .btn-ahorro-in { border-color: rgba(56, 189, 248, 0.4); background: var(--blue-bg); color: #7dd3fc; }
+    .btn-ahorro-out { border-color: rgba(245, 158, 11, 0.4); background: var(--amber-bg); color: #fcd34d; }
+
+    /* Tabs */
+    .tabs {
+      display: flex;
+      background: var(--card);
+      padding: 4px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      gap: 4px;
+    }
+
+    .tab {
+      flex: 1;
+      text-align: center;
+      padding: 8px 4px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--muted);
+      border-radius: 9px;
+      cursor: pointer;
+    }
+
+    .tab.active {
+      background: var(--primary);
+      color: white;
+    }
+
+    /* Lista de movimientos y gastos fijos */
+    .tx-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .tx-item {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      transition: opacity 0.2s ease;
+    }
+
+    .tx-item.fixed-off {
+      opacity: 0.48;
+      border-style: dashed;
+    }
+
+    .tx-info {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      overflow: hidden;
+    }
+
+    .tx-top {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .badge {
+      font-size: 0.68rem;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 6px;
+      text-transform: uppercase;
+      flex-shrink: 0;
+    }
+
+    .badge-gasto { background: var(--red-bg); color: var(--red); }
+    .badge-ingreso { background: var(--green-bg); color: var(--green); }
+    .badge-guardar { background: var(--blue-bg); color: var(--blue); }
+    .badge-sacar { background: var(--amber-bg); color: var(--amber); }
+    .badge-fijo { background: var(--purple-bg); color: var(--purple); }
+
+    .tx-cat {
+      font-size: 0.92rem;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .tx-detail {
+      font-size: 0.78rem;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .tx-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .tx-amount {
+      font-size: 0.98rem;
+      font-weight: 800;
+      text-align: right;
+    }
+
+    .del-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      font-size: 1.1rem;
+      cursor: pointer;
+      padding: 4px;
+    }
+
+    .del-btn:hover { color: var(--red); }
+
+    /* Switch On/Off para Gastos Fijos */
+    .switch {
+      position: relative;
+      display: inline-block;
+      width: 44px;
+      height: 24px;
+      flex-shrink: 0;
+    }
+
+    .switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+
+    .slider {
+      position: absolute;
+      cursor: pointer;
+      inset: 0;
+      background-color: #334155;
+      transition: .2s;
+      border-radius: 24px;
+    }
+
+    .slider:before {
+      position: absolute;
+      content: "";
+      height: 18px;
+      width: 18px;
+      left: 3px;
+      bottom: 3px;
+      background-color: white;
+      transition: .2s;
+      border-radius: 50%;
+    }
+
+    input:checked + .slider {
+      background-color: var(--green);
+    }
+
+    input:checked + .slider:before {
+      transform: translateX(20px);
+    }
+
+    /* Fixed header bar */
+    .fixed-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px 14px;
+    }
+
+    .fixed-header-info span {
+      font-size: 0.75rem;
+      color: var(--muted);
+      display: block;
+    }
+
+    .fixed-header-info strong {
+      font-size: 1.1rem;
+      color: var(--purple);
+    }
+
+    .add-fixed-btn {
+      background: var(--purple-bg);
+      color: var(--purple);
+      border: 1px solid rgba(167, 139, 250, 0.4);
+      padding: 9px 14px;
+      border-radius: 11px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    /* Ranking en qué gastas más (dentro de Resumen Anual) */
+    .ranking-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+      margin-bottom: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .ranking-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .ranking-header h3 {
+      font-size: 0.92rem;
+      font-weight: 700;
+    }
+
+    .top-pill {
+      background: var(--red-bg);
+      color: #fda4af;
+      border: 1px solid rgba(244, 63, 94, 0.35);
+      padding: 3px 9px;
+      border-radius: 20px;
+      font-size: 0.75rem;
+      font-weight: 700;
+    }
+
+    .rank-row {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .rank-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.82rem;
+    }
+
+    .rank-bar-bg {
+      height: 7px;
+      background: var(--bg);
+      border-radius: 6px;
+      overflow: hidden;
+    }
+
+    .rank-bar-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #f43f5e, #fb7185);
+      border-radius: 6px;
+    }
+
+    /* Tabla Resumen Anual */
+    .table-wrap {
+      overflow-x: auto;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.8rem;
+      text-align: right;
+    }
+
+    th, td {
+      padding: 10px 8px;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    th:first-child, td:first-child {
+      text-align: left;
+      position: sticky;
+      left: 0;
+      background: var(--card);
+      font-weight: 700;
+    }
+
+    th {
+      color: var(--muted);
+      font-weight: 600;
+      font-size: 0.72rem;
+      text-transform: uppercase;
+    }
+
+    .tools-bar {
+      display: flex;
+      gap: 8px;
+      margin-top: 4px;
+    }
+
+    .tool-btn {
+      flex: 1;
+      background: var(--card);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 12px 10px;
+      border-radius: 12px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      cursor: pointer;
+      text-align: center;
+    }
+
+    .tool-btn.excel-btn {
+      background: rgba(16, 185, 129, 0.16);
+      border-color: rgba(16, 185, 129, 0.45);
+      color: #6ee7b7;
+    }
+
+    /* Modales */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.8);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+      z-index: 50;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal {
+      width: 100%;
+      max-width: 480px;
+      background: var(--card);
+      border-top: 1px solid var(--border);
+      border-radius: 24px 24px 0 0;
+      padding: 20px 18px 28px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      animation: slideUp 0.2s ease-out;
+    }
+
+    @keyframes slideUp {
+      from { transform: translateY(100%); }
+      to { transform: translateY(0); }
+    }
+
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .modal-header h2 {
+      font-size: 1.1rem;
+      font-weight: 700;
+    }
+
+    .close-modal {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      font-size: 1.1rem;
+      cursor: pointer;
+    }
+
+    .amount-input-wrap {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px 14px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .amount-input-wrap span {
+      font-size: 1.6rem;
+      font-weight: 800;
+      color: var(--muted);
+    }
+
+    .amount-input-wrap input {
+      width: 100%;
+      background: transparent;
+      border: none;
+      color: var(--text);
+      font-size: 1.8rem;
+      font-weight: 800;
+      outline: none;
+    }
+
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .chip {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 7px 12px;
+      border-radius: 20px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .chip.selected {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: white;
+    }
+
+    .text-input {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      color: var(--text);
+      font-size: 0.95rem;
+      outline: none;
+    }
+
+    .submit-btn {
+      width: 100%;
+      background: var(--primary);
+      color: white;
+      border: none;
+      border-radius: 14px;
+      padding: 15px;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+      margin-top: 4px;
+    }
+
+    .submit-btn:active {
+      background: var(--primary-active);
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 28px 16px;
+      color: var(--muted);
+      font-size: 0.88rem;
+      background: var(--card);
+      border: 1px dashed var(--border);
+      border-radius: var(--radius);
+      line-height: 1.4;
+    }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div class="title-group">
+        <h1>Mis Finanzas</h1>
+        <p>Registro rápido + Excel ordenado</p>
+      </div>
+      <select id="monthSelect" class="month-select"></select>
+    </header>
+
+    <section class="balance-grid">
+      <div class="card full">
+        <div class="card-label">Saldo Final en Cuenta (<span id="lblMonthName"></span>)</div>
+        <div class="card-value" id="valSaldoFinal">$0</div>
+        <div class="sub-row">
+          <span>Inicial: <strong id="valSaldoInicial">$0</strong></span>
+          <span>Neto mes: <strong id="valCambioNeto">$0</strong></span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-label" style="color: var(--blue);">Fondo Ahorro</div>
+        <div class="card-value" id="valFondoAhorro" style="color: var(--blue);">$0</div>
+        <div class="sub-row" style="margin-top:6px; padding-top:6px;">
+          <span>Mes: <strong id="valAhorroMes">$0</strong></span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-label" style="color: var(--red);">Gastos del Mes</div>
+        <div class="card-value" id="valGastosMes" style="color: var(--red);">$0</div>
+        <div class="sub-row" style="margin-top:6px; padding-top:6px;">
+          <span>Ingresos: <strong id="valIngresosMes" style="color: var(--green);">$0</strong></span>
+        </div>
+      </div>
+    </section>
+
+    <section class="quick-actions">
+      <button type="button" class="action-btn btn-gasto" data-type="Gasto">− Gasto</button>
+      <button type="button" class="action-btn btn-ingreso" data-type="Ingreso">+ Ingreso</button>
+      <button type="button" class="action-btn btn-ahorro-in" data-type="Guardar Ahorro">↓ Guardar Ahorro</button>
+      <button type="button" class="action-btn btn-ahorro-out" data-type="Sacar Ahorro">↑ Sacar Ahorro</button>
+    </section>
+
+    <div class="tabs">
+      <div class="tab active" id="tabMovs" data-tab="movs">Movimientos</div>
+      <div class="tab" id="tabFijos" data-tab="fijos">Gastos Fijos</div>
+      <div class="tab" id="tabResumen" data-tab="resumen">Resumen Anual</div>
+    </div>
+
+    <!-- Vista Movimientos del mes -->
+    <section id="viewMovs" class="tx-list"></section>
+
+    <!-- Vista Gastos Fijos recurrentes -->
+    <section id="viewFijos" class="tx-list hidden">
+      <div class="fixed-header">
+        <div class="fixed-header-info">
+          <span>Total Fijos Activos / mes</span>
+          <strong id="valTotalFijos">$0</strong>
+        </div>
+        <button type="button" class="add-fixed-btn" id="btnOpenFixedModal">+ Nuevo Fijo</button>
+      </div>
+      <div id="fixedList" class="tx-list"></div>
+    </section>
+
+    <!-- Vista Resumen Anual + Ranking en qué gastas más -->
+    <section id="viewResumen" class="hidden">
+      <div class="ranking-card">
+        <div class="ranking-header">
+          <h3>En qué gastas más (12 meses)</h3>
+          <span class="top-pill" id="topCategoryBadge">Sin gastos</span>
+        </div>
+        <div id="categoryRankingList"></div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Mes</th>
+              <th>Inicial</th>
+              <th>Ingresos</th>
+              <th>+Ahorro</th>
+              <th>−Ahorro</th>
+              <th>Gastos</th>
+              <th>Fondo</th>
+              <th>Final</th>
+            </tr>
+          </thead>
+          <tbody id="resumenTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="tools-bar">
+      <button type="button" class="tool-btn excel-btn" id="btnExportExcel">📊 Descargar Excel (.xlsx)</button>
+      <button type="button" class="tool-btn" id="btnEditInitial">⚙️ Saldo Inicial Dic</button>
+    </section>
+  </div>
+
+  <!-- Modal Movimiento Puntual -->
+  <div class="modal-backdrop" id="modalBackdrop">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="modalTitle">Registrar Gasto</h2>
+        <button type="button" class="close-modal" id="btnCloseModal">✕</button>
+      </div>
+
+      <div class="amount-input-wrap">
+        <span>$</span>
+        <input type="number" id="inpMonto" inputmode="numeric" placeholder="0" min="1" step="1" />
+      </div>
+
+      <div>
+        <div class="card-label" style="margin-bottom:8px;">Categoría rápida</div>
+        <div class="chips" id="categoryChips"></div>
+      </div>
+
+      <input type="text" id="inpCategoria" class="text-input" placeholder="O escribe otra categoría..." />
+      <input type="text" id="inpDetalle" class="text-input" placeholder="Detalle opcional (ej: almuerzo, metro...)" />
+
+      <button type="button" class="submit-btn" id="btnSaveTx">Guardar Movimiento</button>
+    </div>
+  </div>
+
+  <!-- Modal Nuevo Gasto Fijo -->
+  <div class="modal-backdrop" id="fixedModalBackdrop">
+    <div class="modal">
+      <div class="modal-header">
+        <h2>Nuevo Gasto Fijo Mensual</h2>
+        <button type="button" class="close-modal" id="btnCloseFixedModal">✕</button>
+      </div>
+
+      <div class="amount-input-wrap">
+        <span>$</span>
+        <input type="number" id="inpFixedMonto" inputmode="numeric" placeholder="0" min="1" step="1" />
+      </div>
+
+      <div>
+        <div class="card-label" style="margin-bottom:8px;">Sugerencias rápidas</div>
+        <div class="chips" id="fixedChips"></div>
+      </div>
+
+      <input type="text" id="inpFixedNombre" class="text-input" placeholder="Nombre del gasto fijo (ej: Spotify, Internet, Gimnasio)" />
+      <input type="text" id="inpFixedDetalle" class="text-input" placeholder="Detalle opcional (ej: día de cobro, plan...)" />
+
+      <button type="button" class="submit-btn" style="background: #7c3aed;" id="btnSaveFixed">Guardar Gasto Fijo</button>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const MONTHS = [
+        "Diciembre", "Enero", "Febrero", "Marzo", "Abril", "Mayo",
+        "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre"
+      ];
+
+      const CATEGORIES_BY_TYPE = {
+        "Gasto": ["Colación", "Pasajes", "Supermercado", "Cuentas", "Salidas", "Deporte", "Otros"],
+        "Ingreso": ["Sueldo", "Extra", "Regalo", "Venta", "Reembolso"],
+        "Guardar Ahorro": ["Money Market", "Cuenta Ahorro", "Emergencia", "Meta"],
+        "Sacar Ahorro": ["Money Market", "Cuenta Ahorro", "Emergencia"]
+      };
+
+      const FIXED_SUGGESTIONS = ["Plan Celular", "Internet", "Spotify / Streaming", "Gimnasio", "Transporte Mensual", "Suscripción"];
+
+      const ESTADO_BY_TYPE = {
+        "Ingreso": "En cuenta",
+        "Guardar Ahorro": "Ahorrado",
+        "Gasto": "Gastado",
+        "Sacar Ahorro": "Sacado de ahorro"
+      };
+
+      const STORAGE_KEY = "finanzas_app_v2";
+
+      let state = {
+        initialDec: 0,
+        transactions: [],
+        fixedExpenses: []
+      };
+
+      let selectedMonth = "Diciembre";
+      let currentModalType = "Gasto";
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem("finanzas_app_v1");
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && typeof parsed === "object") {
+              state.initialDec = Number(parsed.initialDec) || 0;
+              state.transactions = Array.isArray(parsed.transactions) ? parsed.transactions : [];
+              state.fixedExpenses = Array.isArray(parsed.fixedExpenses) ? parsed.fixedExpenses : [];
+            }
+          }
+        } catch (err) {
+          console.error("Error cargando estado:", err);
+        }
+
+        const jsMonthNames = [
+          "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
+          "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"
+        ];
+        const nowMonth = jsMonthNames[new Date().getMonth()];
+        if (MONTHS.includes(nowMonth)) {
+          selectedMonth = nowMonth;
+        }
+      }
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (err) {
+          console.error("Error guardando estado:", err);
+        }
+      }
+
+      function formatCLP(num) {
+        const val = Number(num) || 0;
+        const sign = val < 0 ? "-" : "";
+        return sign + "$" + Math.abs(Math.round(val)).toLocaleString("es-CL");
+      }
+
+      function getActiveFixedTotal() {
+        return state.fixedExpenses
+          .filter(f => f.active)
+          .reduce((sum, f) => sum + (Number(f.monto) || 0), 0);
+      }
+
+      function computeMonthlySummary() {
+        let prevFinalCuenta = Number(state.initialDec) || 0;
+        let prevFondoAhorro = 0;
+        const totalFijosActivos = getActiveFixedTotal();
+
+        return MONTHS.map((mes, idx) => {
+          const txs = state.transactions.filter(t => t.mes === mes);
+          const ingresos = txs.filter(t => t.tipo === "Ingreso").reduce((s, t) => s + (Number(t.monto) || 0), 0);
+          const aportarAhorro = txs.filter(t => t.tipo === "Guardar Ahorro").reduce((s, t) => s + (Number(t.monto) || 0), 0);
+          const retirarAhorro = txs.filter(t => t.tipo === "Sacar Ahorro").reduce((s, t) => s + (Number(t.monto) || 0), 0);
+          const gastosPuntuales = txs.filter(t => t.tipo === "Gasto").reduce((s, t) => s + (Number(t.monto) || 0), 0);
+          const gastos = gastosPuntuales + totalFijosActivos;
+
+          const saldoInicial = idx === 0 ? (Number(state.initialDec) || 0) : prevFinalCuenta;
+          const cambioNeto = ingresos - aportarAhorro + retirarAhorro - gastos;
+          const fondoAhorro = (idx === 0 ? 0 : prevFondoAhorro) + aportarAhorro - retirarAhorro;
+          const saldoFinal = saldoInicial + cambioNeto;
+
+          prevFinalCuenta = saldoFinal;
+          prevFondoAhorro = fondoAhorro;
+
+          return {
+            mes,
+            saldoInicial,
+            ingresos,
+            aportarAhorro,
+            retirarAhorro,
+            gastos,
+            cambioNeto,
+            fondoAhorro,
+            saldoFinal
+          };
+        });
+      }
+
+      // Agrupa todos los gastos (puntuales + fijos activos x 12 meses) por categoría
+      function computeCategoryRanking() {
+        const map = {};
+        state.transactions
+          .filter(t => t.tipo === "Gasto")
+          .forEach(t => {
+            const cat = (t.categoria || "General").trim();
+            if (!map[cat]) map[cat] = { categoria: cat, total: 0, count: 0 };
+            map[cat].total += Number(t.monto) || 0;
+            map[cat].count += 1;
+          });
+
+        state.fixedExpenses
+          .filter(f => f.active)
+          .forEach(f => {
+            const cat = (f.nombre || "Gasto Fijo").trim();
+            if (!map[cat]) map[cat] = { categoria: cat, total: 0, count: 0 };
+            map[cat].total += (Number(f.monto) || 0) * 12;
+            map[cat].count += 12;
+          });
+
+        const list = Object.values(map).sort((a, b) => b.total - a.total);
+        const grandTotal = list.reduce((s, item) => s + item.total, 0);
+        return list.map((item, idx) => ({
+          rank: idx + 1,
+          categoria: item.categoria,
+          total: item.total,
+          count: item.count,
+          pct: grandTotal > 0 ? (item.total / grandTotal) : 0
+        }));
+      }
+
+      function escapeHtml(str) {
+        return String(str).replace(/[&<>"']/g, m => ({
+          "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+        }[m]));
+      }
+
+      function render() {
+        const summary = computeMonthlySummary();
+        const current = summary.find(s => s.mes === selectedMonth) || summary[0];
+
+        document.getElementById("lblMonthName").textContent = selectedMonth;
+        document.getElementById("valSaldoFinal").textContent = formatCLP(current.saldoFinal);
+        document.getElementById("valSaldoInicial").textContent = formatCLP(current.saldoInicial);
+
+        const netoEl = document.getElementById("valCambioNeto");
+        netoEl.textContent = (current.cambioNeto > 0 ? "+" : "") + formatCLP(current.cambioNeto);
+        netoEl.style.color = current.cambioNeto >= 0 ? "var(--green)" : "var(--red)";
+
+        document.getElementById("valFondoAhorro").textContent = formatCLP(current.fondoAhorro);
+        const ahorroNetoMes = current.aportarAhorro - current.retirarAhorro;
+        document.getElementById("valAhorroMes").textContent = (ahorroNetoMes >= 0 ? "+" : "") + formatCLP(ahorroNetoMes);
+
+        document.getElementById("valGastosMes").textContent = formatCLP(current.gastos);
+        document.getElementById("valIngresosMes").textContent = formatCLP(current.ingresos);
+
+        // Render Vista Movimientos
+        const listEl = document.getElementById("viewMovs");
+        const activeFixed = state.fixedExpenses.filter(f => f.active);
+        const monthTxs = state.transactions
+          .filter(t => t.mes === selectedMonth)
+          .sort((a, b) => b.id - a.id);
+
+        if (activeFixed.length === 0 && monthTxs.length === 0) {
+          listEl.innerHTML = `<div class="empty-state">No hay movimientos en <strong>${escapeHtml(selectedMonth)}</strong>.<br>Registra un movimiento arriba o configura tus <strong>Gastos Fijos</strong>.</div>`;
+        } else {
+          const fixedHtml = activeFixed.map(f => `
+            <div class="tx-item" style="border-color: rgba(167, 139, 250, 0.35);">
+              <div class="tx-info">
+                <div class="tx-top">
+                  <span class="badge badge-fijo">Fijo Mensual</span>
+                  <span class="tx-cat">${escapeHtml(f.nombre)}</span>
+                </div>
+                <div class="tx-detail">Automático todos los meses${f.detalle ? " • " + escapeHtml(f.detalle) : ""}</div>
+              </div>
+              <div class="tx-right">
+                <div class="tx-amount" style="color:var(--red)">−${formatCLP(f.monto)}</div>
+                <label class="switch" title="Apagar o prender gasto fijo">
+                  <input type="checkbox" data-toggle-fixed="${f.id}" checked />
+                  <span class="slider"></span>
+                </label>
+              </div>
+            </div>
+          `).join("");
+
+          const txsHtml = monthTxs.map(t => {
+            let badgeClass = "badge-gasto";
+            let amountColor = "var(--red)";
+            let prefix = "−";
+
+            if (t.tipo === "Ingreso") {
+              badgeClass = "badge-ingreso";
+              amountColor = "var(--green)";
+              prefix = "+";
+            } else if (t.tipo === "Guardar Ahorro") {
+              badgeClass = "badge-guardar";
+              amountColor = "var(--blue)";
+              prefix = "↓";
+            } else if (t.tipo === "Sacar Ahorro") {
+              badgeClass = "badge-sacar";
+              amountColor = "var(--amber)";
+              prefix = "↑";
+            }
+
+            return `
+              <div class="tx-item">
+                <div class="tx-info">
+                  <div class="tx-top">
+                    <span class="badge ${badgeClass}">${escapeHtml(t.tipo)}</span>
+                    <span class="tx-cat">${escapeHtml(t.categoria)}</span>
+                  </div>
+                  <div class="tx-detail">${escapeHtml(t.fecha)}${t.detalle ? " • " + escapeHtml(t.detalle) : ""}</div>
+                </div>
+                <div class="tx-right">
+                  <div class="tx-amount" style="color:${amountColor}">${prefix}${formatCLP(t.monto)}</div>
+                  <button type="button" class="del-btn" data-del-id="${t.id}" title="Eliminar">🗑️</button>
+                </div>
+              </div>
+            `;
+          }).join("");
+
+          listEl.innerHTML = fixedHtml + txsHtml;
+        }
+
+        // Render Vista Gastos Fijos
+        document.getElementById("valTotalFijos").textContent = formatCLP(getActiveFixedTotal());
+        const fixedListEl = document.getElementById("fixedList");
+        if (state.fixedExpenses.length === 0) {
+          fixedListEl.innerHTML = `<div class="empty-state">Aún no tienes gastos fijos.<br>Agrega pagos mensuales (internet, celular, gym, suscripciones) y préndelos o apágalos con un toque.</div>`;
+        } else {
+          fixedListEl.innerHTML = state.fixedExpenses.map(f => `
+            <div class="tx-item ${f.active ? "" : "fixed-off"}">
+              <div class="tx-info">
+                <div class="tx-top">
+                  <span class="badge badge-fijo">${f.active ? "Activo" : "Apagado"}</span>
+                  <span class="tx-cat">${escapeHtml(f.nombre)}</span>
+                </div>
+                <div class="tx-detail">${f.active ? "Se descuenta cada mes" : "No se descuenta actualmente"}${f.detalle ? " • " + escapeHtml(f.detalle) : ""}</div>
+              </div>
+              <div class="tx-right">
+                <div class="tx-amount" style="color:${f.active ? "var(--red)" : "var(--muted)"}">−${formatCLP(f.monto)}</div>
+                <label class="switch" title="Prender o apagar">
+                  <input type="checkbox" data-toggle-fixed="${f.id}" ${f.active ? "checked" : ""} />
+                  <span class="slider"></span>
+                </label>
+                <button type="button" class="del-btn" data-del-fixed="${f.id}" title="Eliminar definitivamente">🗑️</button>
+              </div>
+            </div>
+          `).join("");
+        }
+
+        // Render Ranking en qué gastas más
+        const ranking = computeCategoryRanking();
+        const topBadge = document.getElementById("topCategoryBadge");
+        const rankListEl = document.getElementById("categoryRankingList");
+        if (ranking.length === 0) {
+          topBadge.textContent = "Sin gastos";
+          rankListEl.innerHTML = `<p style="font-size:0.8rem; color:var(--muted);">Registra un gasto para ver el ranking por categoría.</p>`;
+        } else {
+          topBadge.textContent = `#1 ${ranking[0].categoria} (${(ranking[0].pct * 100).toFixed(0)}%)`;
+          rankListEl.innerHTML = ranking.map(item => `
+            <div class="rank-row" style="margin-bottom:8px;">
+              <div class="rank-meta">
+                <span><strong>${item.rank}. ${escapeHtml(item.categoria)}</strong> (${item.count})</span>
+                <span><strong>${formatCLP(item.total)}</strong> • ${(item.pct * 100).toFixed(1)}%</span>
+              </div>
+              <div class="rank-bar-bg">
+                <div class="rank-bar-fill" style="width:${Math.max(4, item.pct * 100)}%"></div>
+              </div>
+            </div>
+          `).join("");
+        }
+
+        // Render Vista Resumen Anual
+        const tbody = document.getElementById("resumenTableBody");
+        tbody.innerHTML = summary.map(r => `
+          <tr style="${r.mes === selectedMonth ? "background: rgba(59,130,246,0.12);" : ""}">
+            <td>${escapeHtml(r.mes)}</td>
+            <td>${formatCLP(r.saldoInicial)}</td>
+            <td style="color:var(--green)">${formatCLP(r.ingresos)}</td>
+            <td style="color:var(--blue)">${formatCLP(r.aportarAhorro)}</td>
+            <td style="color:var(--amber)">${formatCLP(r.retirarAhorro)}</td>
+            <td style="color:var(--red)">${formatCLP(r.gastos)}</td>
+            <td style="font-weight:700">${formatCLP(r.fondoAhorro)}</td>
+            <td style="font-weight:800">${formatCLP(r.saldoFinal)}</td>
+          </tr>
+        `).join("");
+      }
+
+      function openModal(tipo) {
+        currentModalType = tipo;
+        document.getElementById("modalTitle").textContent = "Registrar " + tipo;
+        document.getElementById("inpMonto").value = "";
+        document.getElementById("inpCategoria").value = "";
+        document.getElementById("inpDetalle").value = "";
+
+        const chipsEl = document.getElementById("categoryChips");
+        const cats = CATEGORIES_BY_TYPE[tipo] || ["General"];
+        chipsEl.innerHTML = "";
+        cats.forEach((c, i) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "chip" + (i === 0 ? " selected" : "");
+          btn.textContent = c;
+          btn.addEventListener("click", () => {
+            chipsEl.querySelectorAll(".chip").forEach(el => el.classList.remove("selected"));
+            btn.classList.add("selected");
+            document.getElementById("inpCategoria").value = c;
+          });
+          chipsEl.appendChild(btn);
+        });
+
+        document.getElementById("inpCategoria").value = cats[0];
+        document.getElementById("modalBackdrop").classList.add("open");
+        setTimeout(() => document.getElementById("inpMonto").focus(), 60);
+      }
+
+      function closeModal() {
+        document.getElementById("modalBackdrop").classList.remove("open");
+      }
+
+      function openFixedModal() {
+        document.getElementById("inpFixedMonto").value = "";
+        document.getElementById("inpFixedNombre").value = "";
+        document.getElementById("inpFixedDetalle").value = "";
+
+        const chipsEl = document.getElementById("fixedChips");
+        chipsEl.innerHTML = "";
+        FIXED_SUGGESTIONS.forEach(s => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "chip";
+          btn.textContent = s;
+          btn.addEventListener("click", () => {
+            chipsEl.querySelectorAll(".chip").forEach(el => el.classList.remove("selected"));
+            btn.classList.add("selected");
+            document.getElementById("inpFixedNombre").value = s;
+          });
+          chipsEl.appendChild(btn);
+        });
+
+        document.getElementById("fixedModalBackdrop").classList.add("open");
+        setTimeout(() => document.getElementById("inpFixedMonto").focus(), 60);
+      }
+
+      function closeFixedModal() {
+        document.getElementById("fixedModalBackdrop").classList.remove("open");
+      }
+
+      function saveTransaction() {
+        const monto = Math.round(Number(document.getElementById("inpMonto").value));
+        if (!monto || monto <= 0) {
+          alert("Ingresa un monto válido mayor a 0.");
+          return;
+        }
+
+        const catRaw = document.getElementById("inpCategoria").value.trim();
+        const categoria = catRaw || "General";
+        const detalle = document.getElementById("inpDetalle").value.trim();
+
+        const now = new Date();
+        const pad = n => String(n).padStart(2, "0");
+        const fecha = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+
+        state.transactions.push({
+          id: Date.now() + Math.floor(Math.random() * 1000),
+          fecha,
+          mes: selectedMonth,
+          tipo: currentModalType,
+          categoria,
+          monto,
+          detalle,
+          estado: ESTADO_BY_TYPE[currentModalType] || "Registrado"
+        });
+
+        saveState();
+        closeModal();
+        render();
+      }
+
+      function saveFixedExpense() {
+        const monto = Math.round(Number(document.getElementById("inpFixedMonto").value));
+        if (!monto || monto <= 0) {
+          alert("Ingresa un monto válido mayor a 0.");
+          return;
+        }
+
+        const nombre = document.getElementById("inpFixedNombre").value.trim();
+        if (!nombre) {
+          alert("Escribe un nombre para el gasto fijo.");
+          return;
+        }
+
+        const detalle = document.getElementById("inpFixedDetalle").value.trim();
+
+        state.fixedExpenses.push({
+          id: Date.now() + Math.floor(Math.random() * 1000),
+          nombre,
+          monto,
+          detalle,
+          active: true
+        });
+
+        saveState();
+        closeFixedModal();
+        render();
+      }
+
+      function toggleFixedExpense(id) {
+        const item = state.fixedExpenses.find(f => f.id === id);
+        if (item) {
+          item.active = !item.active;
+          saveState();
+          render();
+        }
+      }
+
+      function deleteFixedExpense(id) {
+        if (!confirm("¿Eliminar este gasto fijo definitivamente?")) return;
+        state.fixedExpenses = state.fixedExpenses.filter(f => f.id !== id);
+        saveState();
+        render();
+      }
+
+      function deleteTx(id) {
+        if (!confirm("¿Eliminar este movimiento?")) return;
+        state.transactions = state.transactions.filter(t => t.id !== id);
+        saveState();
+        render();
+      }
+
+      function switchTab(tab) {
+        document.getElementById("tabMovs").classList.toggle("active", tab === "movs");
+        document.getElementById("tabFijos").classList.toggle("active", tab === "fijos");
+        document.getElementById("tabResumen").classList.toggle("active", tab === "resumen");
+
+        document.getElementById("viewMovs").classList.toggle("hidden", tab !== "movs");
+        document.getElementById("viewFijos").classList.toggle("hidden", tab !== "fijos");
+        document.getElementById("viewResumen").classList.toggle("hidden", tab !== "resumen");
+      }
+
+      function editInitialBalance() {
+        const val = prompt("Saldo inicial en cuenta para Diciembre ($):", state.initialDec || 0);
+        if (val === null) return;
+        const num = Number(val);
+        if (!isNaN(num)) {
+          state.initialDec = Math.round(num);
+          saveState();
+          render();
+        }
+      }
+
+      // Genera el archivo Excel (.xlsx) idéntico a mensulidades.xlsx con fórmulas y ranking de gastos
+      function exportExcelXLSX() {
+        if (typeof XLSX === "undefined") {
+          alert("No se pudo cargar el generador de Excel. Verifica tu conexión a internet e intenta de nuevo.");
+          return;
+        }
+
+        const wb = XLSX.utils.book_new();
+
+        // Consolidar todos los registros (movimientos puntuales + gastos fijos activos en cada mes)
+        const allRecords = [];
+        state.transactions.forEach(t => {
+          allRecords.push({
+            fecha: t.fecha,
+            mes: t.mes,
+            tipo: t.tipo,
+            categoria: t.categoria || "General",
+            monto: Math.round(Number(t.monto) || 0),
+            detalle: t.detalle || "",
+            estado: t.estado || "Registrado"
+          });
+        });
+
+        const activeFixed = state.fixedExpenses.filter(f => f.active);
+        if (activeFixed.length > 0) {
+          MONTHS.forEach((mes, idx) => {
+            const year = idx === 0 ? 2026 : 2027;
+            const monthNum = idx === 0 ? 12 : idx;
+            const pad = n => String(n).padStart(2, "0");
+            const fechaFijo = `${year}-${pad(monthNum)}-01 00:00`;
+            activeFixed.forEach(f => {
+              allRecords.push({
+                fecha: fechaFijo,
+                mes: mes,
+                tipo: "Gasto",
+                categoria: f.nombre,
+                monto: Math.round(Number(f.monto) || 0),
+                detalle: `Gasto fijo mensual${f.detalle ? " - " + f.detalle : ""}`,
+                estado: "Gastado"
+              });
+            });
+          });
+        }
+
+        // Categorías ordenadas por gasto para el Ranking en Resumen Mensual
+        const ranking = computeCategoryRanking();
+        const baseCats = ["Deporte", "Colación", "Pasajes", "Supermercado", "Cuentas", "Salidas", "Plan Celular", "Internet", "Gimnasio", "Suscripción", "Otros", "General"];
+        const orderedCats = ranking.map(r => r.categoria);
+        baseCats.forEach(bc => {
+          if (!orderedCats.includes(bc)) orderedCats.push(bc);
+        });
+        const top12Cats = orderedCats.slice(0, 12);
+
+        // ============================================================
+        // HOJA 1: Resumen Mensual
+        // ============================================================
+        const wsResData = [
+          ["RESUMEN MENSUAL — CONECTADO A REGISTRO AUTOMÁTICO", null, null, null, null, null, null, null, null],
+          ["Cada movimiento registrado en la app o en 'Registro Bot WhatsApp' actualiza automáticamente los saldos y el ranking de gastos.", null, null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null, null, null],
+          ["TOTAL INGRESOS (12M)", null, "SALDO FONDO AHORRO", null, "TOTAL GASTOS (12M)", null, "SALDO FINAL EN CUENTA", null, null],
+          [
+            { t: "n", f: "SUM(C8:C19)", z: "$#,##0" }, null,
+            { t: "n", f: "H19", z: "$#,##0" }, null,
+            { t: "n", f: "SUM(F8:F19)", z: "$#,##0" }, null,
+            { t: "n", f: "I19", z: "$#,##0" }, null, null
+          ],
+          [null, null, null, null, null, null, null, null, null],
+          ["Mes", "Saldo Inicial Cuenta ($)", "Ingresos del Mes ($)", "Aportado a Ahorro ($)", "Retirado de Ahorro ($)", "Gastos del Mes ($)", "Cambio Neto Cuenta ($)", "Saldo Fondo Ahorro ($)", "Saldo Final Cuenta ($)"]
+        ];
+
+        MONTHS.forEach((mes, i) => {
+          const r = 8 + i;
+          const prevR = r - 1;
+          wsResData.push([
+            mes,
+            i === 0 ? { t: "n", v: Math.round(Number(state.initialDec) || 0), z: "$#,##0" } : { t: "n", f: `I${prevR}`, z: "$#,##0" },
+            { t: "n", f: `SUMIFS('Registro Bot WhatsApp'!$E$6:$E$1005, 'Registro Bot WhatsApp'!$B$6:$B$1005, A${r}, 'Registro Bot WhatsApp'!$C$6:$C$1005, "Ingreso")`, z: "$#,##0" },
+            { t: "n", f: `SUMIFS('Registro Bot WhatsApp'!$E$6:$E$1005, 'Registro Bot WhatsApp'!$B$6:$B$1005, A${r}, 'Registro Bot WhatsApp'!$C$6:$C$1005, "Guardar Ahorro")`, z: "$#,##0" },
+            { t: "n", f: `SUMIFS('Registro Bot WhatsApp'!$E$6:$E$1005, 'Registro Bot WhatsApp'!$B$6:$B$1005, A${r}, 'Registro Bot WhatsApp'!$C$6:$C$1005, "Sacar Ahorro")`, z: "$#,##0" },
+            { t: "n", f: `SUMIFS('Registro Bot WhatsApp'!$E$6:$E$1005, 'Registro Bot WhatsApp'!$B$6:$B$1005, A${r}, 'Registro Bot WhatsApp'!$C$6:$C$1005, "Gasto")`, z: "$#,##0" },
+            { t: "n", f: `C${r}-D${r}+E${r}-F${r}`, z: "$#,##0" },
+            i === 0 ? { t: "n", f: `D${r}-E${r}`, z: "$#,##0" } : { t: "n", f: `H${prevR}+D${r}-E${r}`, z: "$#,##0" },
+            { t: "n", f: `B${r}+G${r}`, z: "$#,##0" }
+          ]);
+        });
+
+        // Fila 20: TOTAL ANUAL
+        wsResData.push([
+          "TOTAL ANUAL",
+          { t: "n", f: "B8", z: "$#,##0" },
+          { t: "n", f: "SUM(C8:C19)", z: "$#,##0" },
+          { t: "n", f: "SUM(D8:D19)", z: "$#,##0" },
+          { t: "n", f: "SUM(E8:E19)", z: "$#,##0" },
+          { t: "n", f: "SUM(F8:F19)", z: "$#,##0" },
+          { t: "n", f: "SUM(G8:G19)", z: "$#,##0" },
+          { t: "n", f: "H19", z: "$#,##0" },
+          { t: "n", f: "I19", z: "$#,##0" }
+        ]);
+
+        // Fila 21 vacía + Bloque Ranking de Gastos (Filas 22 a 36)
+        wsResData.push([null, null, null, null, null, null, null, null, null]);
+        wsResData.push([
+          "ANÁLISIS DE GASTOS POR CATEGORÍA (EN QUÉ GASTAS MÁS)", null, null, null, null,
+          "MAYOR GASTO:", null,
+          { t: "s", f: 'IF(SUM(C24:C35)=0, "Sin gastos", INDEX(B24:B35, MATCH(MAX(C24:C35), C24:C35, 0)))' }, null
+        ]);
+        wsResData.push(["#", "Categoría", "Total Gastado ($)", "% del Gasto", "Cant. Movs.", null, null, null, null]);
+
+        top12Cats.forEach((cat, idx) => {
+          const r = 24 + idx;
+          wsResData.push([
+            idx + 1,
+            cat,
+            { t: "n", f: `SUMIFS('Registro Bot WhatsApp'!$E$6:$E$1005, 'Registro Bot WhatsApp'!$C$6:$C$1005, "Gasto", 'Registro Bot WhatsApp'!$D$6:$D$1005, B${r})`, z: "$#,##0" },
+            { t: "n", f: `IF($C$36>0, C${r}/$C$36, 0)`, z: "0.0%" },
+            { t: "n", f: `COUNTIFS('Registro Bot WhatsApp'!$C$6:$C$1005, "Gasto", 'Registro Bot WhatsApp'!$D$6:$D$1005, B${r})`, z: "#,##0" },
+            null, null, null, null
+          ]);
+        });
+
+        wsResData.push([
+          "",
+          "TOTAL GASTOS CATEGORIZADOS",
+          { t: "n", f: "SUM(C24:C35)", z: "$#,##0" },
+          { t: "n", f: "SUM(D24:D35)", z: "0.0%" },
+          { t: "n", f: "SUM(E24:E35)", z: "#,##0" },
+          null, null, null, null
+        ]);
+
+        const wsRes = XLSX.utils.aoa_to_sheet(wsResData);
+        wsRes["!merges"] = [
+          { s: { r: 0, c: 0 }, e: { r: 0, c: 8 } },
+          { s: { r: 1, c: 0 }, e: { r: 1, c: 8 } },
+          { s: { r: 3, c: 0 }, e: { r: 3, c: 1 } },
+          { s: { r: 3, c: 2 }, e: { r: 3, c: 3 } },
+          { s: { r: 3, c: 4 }, e: { r: 3, c: 5 } },
+          { s: { r: 3, c: 6 }, e: { r: 3, c: 8 } },
+          { s: { r: 4, c: 0 }, e: { r: 4, c: 1 } },
+          { s: { r: 4, c: 2 }, e: { r: 4, c: 3 } },
+          { s: { r: 4, c: 4 }, e: { r: 4, c: 5 } },
+          { s: { r: 4, c: 6 }, e: { r: 4, c: 8 } },
+          { s: { r: 21, c: 0 }, e: { r: 21, c: 4 } },
+          { s: { r: 21, c: 5 }, e: { r: 21, c: 6 } },
+          { s: { r: 21, c: 7 }, e: { r: 21, c: 8 } }
+        ];
+        wsRes["!cols"] = [
+          { wch: 15 }, { wch: 24 }, { wch: 18 }, { wch: 18 }, { wch: 18 },
+          { wch: 18 }, { wch: 18 }, { wch: 18 }, { wch: 18 }
+        ];
+        XLSX.utils.book_append_sheet(wb, wsRes, "Resumen Mensual");
+
+        // ============================================================
+        // HOJA 2: Registro Bot WhatsApp
+        // ============================================================
+        const wsRegData = [
+          ["BITÁCORA AUTOMÁTICA — EXPORTADA DESDE APP MÓVIL", null, null, null, null, null, null],
+          ["Cada fila aquí registrada (Fecha/Hora, Mes, Tipo, Categoría, Monto, Detalle, Estado) se suma sola en 'Resumen Mensual'.", null, null, null, null, null, null],
+          [null, null, null, null, null, null, null],
+          [
+            "TOTALES REGISTRADOS:", null,
+            "Ingresos:", { t: "n", f: 'SUMIFS(E6:E1005, C6:C1005, "Ingreso")', z: "$#,##0" },
+            "Gastos:", { t: "n", f: 'SUMIFS(E6:E1005, C6:C1005, "Gasto")', z: "$#,##0" },
+            { t: "n", f: 'SUMIFS(E6:E1005, C6:C1005, "Guardar Ahorro")-SUMIFS(E6:E1005, C6:C1005, "Sacar Ahorro")', z: "$#,##0" }
+          ],
+          ["Fecha / Hora", "Mes", "Tipo", "Categoría", "Monto ($)", "Detalle / Mensaje WhatsApp", "Estado / Destino"]
+        ];
+
+        allRecords.forEach(rec => {
+          wsRegData.push([
+            rec.fecha,
+            rec.mes,
+            rec.tipo,
+            rec.categoria,
+            { t: "n", v: rec.monto, z: "$#,##0" },
+            rec.detalle,
+            rec.estado
+          ]);
+        });
+
+        const wsReg = XLSX.utils.aoa_to_sheet(wsRegData);
+        wsReg["!merges"] = [
+          { s: { r: 0, c: 0 }, e: { r: 0, c: 6 } },
+          { s: { r: 1, c: 0 }, e: { r: 1, c: 6 } },
+          { s: { r: 3, c: 0 }, e: { r: 3, c: 1 } }
+        ];
+        wsReg["!cols"] = [
+          { wch: 19 }, { wch: 14 }, { wch: 18 }, { wch: 22 }, { wch: 16 }, { wch: 40 }, { wch: 18 }
+        ];
+        XLSX.utils.book_append_sheet(wb, wsReg, "Registro Bot WhatsApp");
+
+        // ============================================================
+        // HOJA 3: Guia Conexion WhatsApp
+        // ============================================================
+        const wsGuiaData = [
+          ["MAPEO DE COLUMNAS PARA CONECTAR TU BOT DE WHATSAPP", null, null],
+          ["Usa este mapeo exacto en Make, n8n, Zapier o Google Apps Script para insertar filas en 'Registro Bot WhatsApp'.", null, null],
+          [null, null, null],
+          ["Columna en 'Registro Bot WhatsApp'", "Qué Envía el Bot", "Valores Permitidos / Formato"],
+          ["Columna A — Fecha / Hora", "Marca de tiempo del mensaje", "Ej.: YYYY-MM-DD HH:mm"],
+          ["Columna B — Mes", "Mes del movimiento", "Diciembre, Enero, Febrero, Marzo, Abril, Mayo, Junio, Julio, Agosto, Septiembre, Octubre, Noviembre"],
+          ["Columna C — Tipo", "Clasificación del movimiento", "Ingreso | Gasto | Guardar Ahorro | Sacar Ahorro"],
+          ["Columna D — Categoría", "Rubro o fuente", "Texto libre (ej.: Sueldo, Extra, Regalo, Pasajes, Colación, Money Market)"],
+          ["Columna E — Monto ($)", "Valor numérico en pesos", "Número entero sin símbolos (ej.: 25000)"],
+          ["Columna F — Detalle / Mensaje WhatsApp", "Texto original o resumen corto", "Texto libre del mensaje recibido"],
+          ["Columna G — Estado / Destino", "Dónde quedó la plata", "En cuenta | Ahorrado | Gastado | Sacado de ahorro"]
+        ];
+        const wsGuia = XLSX.utils.aoa_to_sheet(wsGuiaData);
+        wsGuia["!merges"] = [
+          { s: { r: 0, c: 0 }, e: { r: 0, c: 2 } },
+          { s: { r: 1, c: 0 }, e: { r: 1, c: 2 } }
+        ];
+        wsGuia["!cols"] = [{ wch: 34 }, { wch: 34 }, { wch: 60 }];
+        XLSX.utils.book_append_sheet(wb, wsGuia, "Guia Conexion WhatsApp");
+
+        const fileName = `mensualidades_${new Date().toISOString().slice(0, 10)}.xlsx`;
+        XLSX.writeFile(wb, fileName);
+      }
+
+      function init() {
+        loadState();
+
+        const monthSelect = document.getElementById("monthSelect");
+        MONTHS.forEach(m => {
+          const opt = document.createElement("option");
+          opt.value = m;
+          opt.textContent = m;
+          if (m === selectedMonth) opt.selected = true;
+          monthSelect.appendChild(opt);
+        });
+        monthSelect.addEventListener("change", e => {
+          selectedMonth = e.target.value;
+          render();
+        });
+
+        document.querySelectorAll(".action-btn[data-type]").forEach(btn => {
+          btn.addEventListener("click", () => openModal(btn.dataset.type));
+        });
+
+        document.getElementById("tabMovs").addEventListener("click", () => switchTab("movs"));
+        document.getElementById("tabFijos").addEventListener("click", () => switchTab("fijos"));
+        document.getElementById("tabResumen").addEventListener("click", () => switchTab("resumen"));
+
+        document.getElementById("btnExportExcel").addEventListener("click", exportExcelXLSX);
+        document.getElementById("btnEditInitial").addEventListener("click", editInitialBalance);
+
+        document.getElementById("btnCloseModal").addEventListener("click", closeModal);
+        document.getElementById("btnSaveTx").addEventListener("click", saveTransaction);
+        document.getElementById("modalBackdrop").addEventListener("click", e => {
+          if (e.target && e.target.id === "modalBackdrop") closeModal();
+        });
+
+        document.getElementById("btnOpenFixedModal").addEventListener("click", openFixedModal);
+        document.getElementById("btnCloseFixedModal").addEventListener("click", closeFixedModal);
+        document.getElementById("btnSaveFixed").addEventListener("click", saveFixedExpense);
+        document.getElementById("fixedModalBackdrop").addEventListener("click", e => {
+          if (e.target && e.target.id === "fixedModalBackdrop") closeFixedModal();
+        });
+
+        document.body.addEventListener("click", e => {
+          const delTxBtn = e.target.closest("[data-del-id]");
+          if (delTxBtn) {
+            deleteTx(Number(delTxBtn.dataset.delId));
+            return;
+          }
+          const delFixedBtn = e.target.closest("[data-del-fixed]");
+          if (delFixedBtn) {
+            deleteFixedExpense(Number(delFixedBtn.dataset.delFixed));
+            return;
+          }
+        });
+
+        document.body.addEventListener("change", e => {
+          if (e.target && e.target.matches("[data-toggle-fixed]")) {
+            toggleFixedExpense(Number(e.target.dataset.toggleFixed));
+          }
+        });
+
+        if ("serviceWorker" in navigator) {
+          navigator.serviceWorker.register("sw.js").catch(() => {});
+        }
+
+        render();
+      }
+
+      if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", init);
+      } else {
+        init();
+      }
+    })();
+  </script>
+</body>
+</html>
