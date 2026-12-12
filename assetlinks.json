@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "io.github.fcarvajal_lgbm.gastos_mensuales.twa",
+      "sha256_cert_fingerprints": [
+        "REEMPLAZA_CON_EL_SHA256_DE_TU_APK_EN_MAYUSCULAS_CON_DOS_PUNTOS"
+      ]
+    }
+  }
+]
